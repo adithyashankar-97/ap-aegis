@@ -1,0 +1,24 @@
+# Copy to config/districts.yaml and adjust bboxes (WGS84: min_lon, min_lat, max_lon, max_lat).
+# Each block is one MVP "study area" inside Andhra Pradesh for downloads + STAC queries.
+
+defaults:
+  state_code: AP
+  stac_collection: sentinel-2-l2a
+  max_cloud_cover_pct: 30
+
+districts:
+  - district_code: visakhapatnam
+    district_name: Visakhapatnam
+    # Example bbox — replace with a ward / ULB-sized window you care about
+    bbox: [83.22, 17.65, 83.35, 17.78]
+    ulb_clip_name: "Demo clip — Visakhapatnam"
+
+  - district_code: guntur
+    district_name: Guntur
+    bbox: [80.40, 16.25, 80.52, 16.35]
+    ulb_clip_name: "Demo clip — Guntur"
+
+  - district_code: anantapur
+    district_name: Anantapur
+    bbox: [77.55, 14.62, 77.68, 14.72]
+    ulb_clip_name: "Demo clip — Anantapur"
