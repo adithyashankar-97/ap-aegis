@@ -391,6 +391,27 @@ def insert_osm_buildings(
     return ordered
 
 
+def _t2_expansion_osm(g: Any, outward_m: float = 2.0) -> Any:
+    """Grow footprint slightly in **meters** (local CRS), then back to WGS84.
+
+    The previous demo used ``g.buffer(k * degree)`` on EPSG:4326. Shapely treats that as
+    **degrees**, so a small numeric factor can mean hundreds of metres — bloated T2
+    footprints unrelated to the OSM building outline.
+    """
+    if g is None or g.is_empty:
+        return g
+    ser = gpd.GeoSeries([g], crs="EPSG:4326")
+    try:
+        utm = ser.estimate_utm_crs()
+    except Exception:
+        from shapely.affinity import scale
+
+        c = g.centroid
+        return scale(g, xfact=1.035, yfact=1.035, origin=(c.x, c.y))
+    grown = ser.to_crs(utm).buffer(float(outward_m)).to_crs(4326).iloc[0]
+    return grown if grown.is_valid else grown.buffer(0)
+
+
 def apply_synthetic_snapshot_deltas(
     conn,
     district_id: UUID,
@@ -403,8 +424,6 @@ def apply_synthetic_snapshot_deltas(
     """Add T2 snapshots (expansion / unchanged / missing) + one new-construction footprint. Returns new property id if created."""
     if not ordered_pids:
         return None
-    dx = (maxx - minx) / 80.0
-    dy = (maxy - miny) / 80.0
     for idx, pid in enumerate(ordered_pids):
         wkt_row = conn.execute(
             text("SELECT ST_AsText(geom) FROM property_snapshot WHERE district_id=:d AND property_id=:p AND label='T1'"),
@@ -412,7 +431,7 @@ def apply_synthetic_snapshot_deltas(
         ).scalar_one()
         if idx < 5:
             g = shp_from_wkt(wkt_row)
-            wkt2 = shp_to_wkt(g.buffer(max(dx, dy) * 3))
+            wkt2 = shp_to_wkt(_t2_expansion_osm(g, outward_m=2.0))
         elif len(ordered_pids) > 10 and idx == 10:
             continue
         else:
@@ -476,15 +495,19 @@ def seed_synthetic_grid(
     maxx: float,
     maxy: float,
 ) -> UUID:
-    cols, rows = 6, 5
+    # Finer grid + smaller footprints so Reviews maps read as parcel-scale, not district-scale.
+    cols, rows, max_properties = 10, 5, 30
     dx = (maxx - minx) / cols
     dy = (maxy - miny) / rows
+    n_inserted = 0
     for r in range(rows):
         for c in range(cols):
+            if n_inserted >= max_properties:
+                break
             cx0 = minx + c * dx
             cy0 = miny + r * dy
-            cx1 = cx0 + dx * 0.85
-            cy1 = cy0 + dy * 0.85
+            cx1 = cx0 + dx * 0.52
+            cy1 = cy0 + dy * 0.52
             wkt = f"POLYGON(({cx0} {cy0},{cx1} {cy0},{cx1} {cy1},{cx0} {cy1},{cx0} {cy0}))"
             pid_row = conn.execute(
                 text(
@@ -522,10 +545,10 @@ def seed_synthetic_grid(
                 ),
                 {"district_id": district_id, "pid": pid, "wkt": wkt},
             )
-            idx = r * cols + c
+            idx = n_inserted
             if idx < 5:
-                cx1b = cx1 + dx * 0.08
-                cy1b = cy1 + dy * 0.08
+                cx1b = cx1 + dx * 0.06
+                cy1b = cy1 + dy * 0.06
                 wkt2 = f"POLYGON(({cx0} {cy0},{cx1b} {cy0},{cx1b} {cy1b},{cx0} {cy1b},{cx0} {cy0}))"
             elif idx == 10:
                 wkt2 = None
@@ -541,10 +564,13 @@ def seed_synthetic_grid(
                     ),
                     {"district_id": district_id, "pid": pid, "wkt": wkt2},
                 )
-    cx0 = minx + dx * 2.5
-    cy0 = miny + dy * 4.2
-    cx1 = cx0 + dx * 0.5
-    cy1 = cy0 + dy * 0.35
+            n_inserted += 1
+        if n_inserted >= max_properties:
+            break
+    cx0 = minx + dx * 4.2
+    cy0 = miny + dy * 2.1
+    cx1 = cx0 + dx * 0.42
+    cy1 = cy0 + dy * 0.38
     new_wkt = f"POLYGON(({cx0} {cy0},{cx1} {cy0},{cx1} {cy1},{cx0} {cy1},{cx0} {cy0}))"
     new_row = conn.execute(
         text(

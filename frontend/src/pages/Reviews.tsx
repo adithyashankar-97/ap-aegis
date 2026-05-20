@@ -10,6 +10,7 @@ import {
   type ChangeReviewVisuals,
   type District,
 } from "../api";
+import { AegisConfidenceBar, changeTypeAccent, sevBadge, sevFromChangeType } from "../components/aegis/widgets";
 import { ReviewBeforeAfterMaps } from "../components/ReviewBeforeAfterMaps";
 import { humanizeSnake } from "../format";
 
@@ -159,18 +160,17 @@ export function ReviewsPage() {
   };
 
   return (
-    <div>
-      <h1 className="page-title">Change reviews</h1>
-      <p className="page-sub">
-        Human review of detected changes: approve, reject, or send back to pending. Pick a district to run a fresh
-        vector scan from here.
-      </p>
+    <div className="aegis-page">
+      <div className="aegis-page-head" style={{ marginBottom: "20px" }}>
+        <h1>Change detection review</h1>
+        <p>Vector snapshot diffs routed for ULB officer verification · approve, reject, or return to pending.</p>
+      </div>
 
       {err && <p className="error">{err}</p>}
       {scanMsg?.kind === "ok" && <div className="success-banner">{scanMsg.text}</div>}
       {scanMsg?.kind === "err" && <p className="error">{scanMsg.text}</p>}
 
-      <div className="filters">
+      <div className="aegis-toolbar">
         <label>
           District
           <select
@@ -245,42 +245,80 @@ export function ReviewsPage() {
         </button>
       </div>
 
-      <p className="muted">
+      <p className="muted" style={{ marginBottom: "12px", fontSize: "13px" }}>
         Showing {items.length} of {total} (server limit 200 per request).
       </p>
 
       <div className="split">
-        <div className="list-scroll">
-          {items.map((row) => (
-            <div
-              key={row.log_id}
-              className={`list-item${selected?.log_id === row.log_id ? " selected" : ""}`}
-              onClick={() => {
-                setSelected(row);
-                setNote(row.change_note ?? "");
-              }}
-            >
-              <div>
-                <span className={`badge ${statusClass(row.change_detection_status)}`}>
-                  {humanizeSnake(row.change_detection_status)}
-                </span>
-                <strong className="list-item-title">{humanizeSnake(row.change_type)}</strong>
+        <div className="aegis-review-list">
+          {items.map((row) => {
+            const sb = sevBadge(sevFromChangeType(row.change_type));
+            const accent = changeTypeAccent(row.change_type);
+            return (
+              <div
+                key={row.log_id}
+                className={`aegis-review-row${selected?.log_id === row.log_id ? " selected" : ""}`}
+                onClick={() => {
+                  setSelected(row);
+                  setNote(row.change_note ?? "");
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
+                  <span style={{ fontFamily: "DM Mono, ui-monospace, monospace", fontSize: "11px", color: "#60a5fa" }}>
+                    {row.log_id.slice(0, 8)}…
+                  </span>
+                  <span
+                    style={{
+                      fontSize: "9px",
+                      fontWeight: 700,
+                      letterSpacing: "0.06em",
+                      color: sb.fg,
+                      background: sb.bg,
+                      border: `1px solid ${sb.fg}33`,
+                      padding: "2px 6px",
+                      borderRadius: "3px",
+                    }}
+                  >
+                    {sb.label}
+                  </span>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "6px", flexWrap: "wrap" }}>
+                  <span className="aegis-type-chip" style={{ background: accent }}>
+                    {humanizeSnake(row.change_type)}
+                  </span>
+                  <span className={`badge ${statusClass(row.change_detection_status)}`}>
+                    {humanizeSnake(row.change_detection_status)}
+                  </span>
+                </div>
+                <div style={{ fontSize: "12px", color: "#94a3b8", marginBottom: "8px" }}>{row.district_name}</div>
+                <AegisConfidenceBar value={row.confidence_score} />
               </div>
-              <div className="muted" style={{ fontSize: "0.82rem", marginTop: "0.25rem" }}>
-                {row.district_name}
-                {row.confidence_score != null ? ` · ${(row.confidence_score * 100).toFixed(0)}%` : ""}
-              </div>
-              <div style={{ fontSize: "0.75rem", marginTop: "0.2rem" }} className="muted">
-                <code>{row.log_id.slice(0, 8)}…</code>
-              </div>
+            );
+          })}
+          {!items.length && (
+            <div className="aegis-review-row muted" style={{ cursor: "default" }}>
+              No rows match filters.
             </div>
-          ))}
-          {!items.length && <div className="list-item muted">No rows match filters.</div>}
+          )}
         </div>
 
-        <div className="card">
+        <div className="aegis-detail-card">
           {!selected ? (
-            <p className="muted">Select a change on the left.</p>
+            <div
+              style={{
+                padding: "48px",
+                textAlign: "center",
+                color: "#475569",
+                border: "1px dashed rgba(255,255,255,0.12)",
+                borderRadius: "12px",
+                background: "rgba(255,255,255,0.02)",
+              }}
+            >
+              <div style={{ fontSize: "28px", marginBottom: "10px" }} aria-hidden>
+                🛰
+              </div>
+              Select a detection event from the list to review
+            </div>
           ) : (
             <>
               <h3 className="detail-title">{humanizeSnake(selected.change_type)}</h3>
@@ -316,6 +354,12 @@ export function ReviewsPage() {
                     bbox={visuals.bbox}
                     beforeGeometry={visuals.before_geometry}
                     afterGeometry={visuals.after_geometry}
+                    changeType={selected.change_type}
+                    changeDetectionStatus={selected.change_detection_status}
+                    confidenceScore={selected.confidence_score}
+                    imageSource={selected.image_source}
+                    modelVersion={selected.model_version}
+                    detectionRunId={selected.detection_run_id}
                   />
                 )}
               </div>

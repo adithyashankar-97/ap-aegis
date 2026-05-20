@@ -115,6 +115,8 @@ def build_changes(session: Session, district_id: UUID) -> list[ChangeRow]:
             )
             continue
         g2 = t2[pid]
+        if g1.equals(g2):
+            continue
         ctype, conf, status = _classify_pair(g1, g2)
         if ctype == "boundary_correction" and conf >= 0.99:
             continue
